@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>口伝学漢字学習ゲーム（68回目 完全版）</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    @font-face {
+      font-family: 'Kudengaku';
+      src: url('fonts/kudengaku.woff2') format('woff2'),
+           url('fonts/kudengaku.woff') format('woff');
+      font-display: swap;
+    }
+
+    :root {
+      --gray:#6c757d;
+      --pink:#ffb6c1;
+      --blue:#add8e6;
+      --green:#2ea44f;
+      --lightgreen:#90ee90;
+      --text:#111;
+    }
+
+    body {
+      font-family:'Kudengaku',sans-serif;
+      text-align:center; padding:24px; color:var(--text);
+    }
+    h1 { margin:6px 0 12px; font-size:24px; }
+
+    #question { font-size:40px; margin:20px 0; min-height:64px; }
+    #answerInput {
+      font-family:'Kudengaku'; font-size:40px; width:min(760px,90%);
+      padding:8px 12px; text-align:center; box-sizing:border-box;
+    }
+    .controls { margin-top:14px; }
+    button { font-size:18px; margin:8px; padding:10px 18px; border-radius:6px; cursor:pointer; }
+
+    .info-bar { margin-top:12px; font-size:20px; }
+
+    .result-box {
+      font-size:32px; margin:16px auto 0; padding:12px 20px; border-radius:10px;
+      display:block; width:min(760px,90%); box-sizing:border-box;
+      white-space:pre-line; text-align:center;
+    }
+    .per-correct{ background:var(--green); color:#fff; }
+    .per-wrong,.per-giveup{ background:var(--gray); color:#fff; }
+    .grp-gray{background:var(--gray); color:#fff;}
+    .grp-blue{background:var(--blue); color:#000;}
+    .grp-pink{background:var(--pink); color:#000;}
+    .grp-white{background:#fff; color:#000;}
+    .final-result{background:var(--lightgreen); color:#000;}
+
+    @media (max-width:600px){
+      #question{font-size:28px;} #answerInput{font-size:28px;}
+      .result-box{font-size:24px; padding:10px;}
+      button{font-size:16px;}
+    }
+  </style>
+</head>
+<body>
+  <h1>口伝学漢字学習ゲーム</h1>
+
+  <div id="question">問題がここに出ます</div>
+  <input id="answerInput" type="text" placeholder="漢字で答えてね" autocomplete="off" />
+
+  <div class="controls">
+    <button onclick="handleNext()">次へ (2)</button>
+    <button onclick="handleGiveUp()">降参 (3)</button>
+    <button onclick="handleReset()">リセット (4)</button>
+    <button onclick="handleBack()">戻る (5)</button>
+  </div>
+
+  <div class="info-bar" id="progress"></div>
+
+  <div id="resultQuestion" class="result-box"></div>
+  <div id="resultGroup"    class="result-box"></div>
+  <div id="resultFinal"    class="result-box"></div>
+
+<script>
+const questionsMaster = [
+  { text: "問題01まる", answers: ["丸","〇","●","◎"] },
+  { text: "問題02まわ", answers: ["回"] },
+  { text: "問題03まん", answers: ["万"] },
+  { text: "問題04みず", answers: ["水"] },
+  { text: "問題05みみ", answers: ["耳"] },
+  { text: "問題06みる", answers: ["見"] },
+  { text: "問題07むぎ", answers: ["麦"] },
+  { text: "問題08むし", answers: ["虫"] },
+  { text: "問題09むじ", answers: ["豸"] },
+  { text: "問題10めん", answers: ["面"] }
+];
+
+let questions = [];
+let currentIndex=0,totalCorrect=0,groupAnswered=0,groupCorrect=0;
+let questionAnswered=false,inGroupResult=false,finished=false,lastOutcome=null;
+
+const qDiv=document.getElementById('question');
+const inputEl=document.getElementById('answerInput');
+const boxQ=document.getElementById('resultQuestion');
+const boxG=document.getElementById('resultGroup');
+const boxF=document.getElementById('resultFinal');
+const prog=document.getElementById('progress');
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+}
+
+function clearBoxes(q=true,g=true,f=true){
+  if(q){ boxQ.textContent=""; boxQ.className="result-box"; }
+  if(g){ boxG.textContent=""; boxG.className="result-box"; }
+  if(f){ boxF.textContent=""; boxF.className="result-box"; }
+}
+
+function renderQuestion(){
+  if(finished) return;
+  questionAnswered=false; inGroupResult=false; lastOutcome=null;
+  qDiv.textContent=questions[currentIndex]?.text ?? "問題データなし";
+  inputEl.disabled=false; inputEl.value=""; inputEl.focus();
+  prog.textContent=`出題 ${currentIndex+1}/${questions.length}`;
+  clearBoxes(true,false,false);
+}
+
+function afterOneQuestionProcessed(){
+  const isLast=currentIndex===questions.length-1;
+  if(groupAnswered>=5 || isLast){
+    showGroupResult(isLast);
+    return true;
+  }
+  return false;
+}
+
+function handleAnswer(){
+  if(finished||inGroupResult) return;
+  const user=inputEl.value.trim();
+  const ans=questions[currentIndex]?.answers??[];
+  if(questionAnswered && lastOutcome==='correct') return;
+
+  boxQ.className="result-box";
+  if(ans.includes(user)){
+    if(!questionAnswered){ totalCorrect++; groupCorrect++; groupAnswered++; }
+    boxQ.textContent="〇 正解！"; boxQ.classList.add('per-correct');
+    lastOutcome='correct';
+  }else{
+    if(!questionAnswered){ groupAnswered++; }
+    boxQ.textContent="× 不正解"; boxQ.classList.add('per-wrong');
+    lastOutcome='wrong';
+  }
+  questionAnswered=true; inputEl.disabled=true;
+  afterOneQuestionProcessed();
+}
+
+function handleGiveUp(){
+  if(finished||inGroupResult) return;
+  const ans=questions[currentIndex]?.answers??[];
+  if(!questionAnswered){ groupAnswered++; questionAnswered=true; }
+  boxQ.className="result-box per-giveup";
+  boxQ.textContent="正解は「"+ans.join(" / ")+"」です。";
+  lastOutcome='giveup'; inputEl.disabled=true;
+  afterOneQuestionProcessed();
+}
+
+function handleNext(){
+  if(finished) return;
+  if(inGroupResult){
+    inGroupResult=false;
+    if(currentIndex>=questions.length-1){ finished=true; return; }
+    clearBoxes(true,true,true);
+    currentIndex++; renderQuestion();
+    return;
+  }
+  if(!questionAnswered){
+    boxQ.className="result-box per-wrong";
+    boxQ.textContent="（スキップ：0点）";
+    questionAnswered=true; groupAnswered++; lastOutcome='skip';
+    if(afterOneQuestionProcessed()) return;
+  }
+  currentIndex++; renderQuestion();
+}
+
+function handleBack(){
+  if(currentIndex>0){
+    currentIndex--; finished=false; inGroupResult=false;
+    renderQuestion();
+  }
+}
+
+function showGroupResult(isFinalGroup){
+  inGroupResult=true; inputEl.disabled=true;
+  const groupSize=groupAnswered;
+  const percent=groupSize?Math.round((groupCorrect/groupSize)*100):0;
+  boxG.className="result-box";
+  boxG.textContent=(percent<=60)?`がんばりましょう ${percent}点`:`よくできました ${percent}点`;
+  if(percent<=40) boxG.classList.add('grp-gray');
+  else if(percent===60) boxG.classList.add('grp-blue');
+  else if(percent>=80) boxG.classList.add('grp-pink');
+  else boxG.classList.add('grp-white');
+
+  if(isFinalGroup){
+    const accPercent=Math.round((totalCorrect/questions.length)*100);
+    boxF.className="result-box final-result";
+    boxF.textContent=`最終結果：${totalCorrect}点/${questions.length}問　正解率${accPercent}％`;
+    finished=true;
+  } else {
+    boxF.textContent=""; boxF.className="result-box";
+  }
+  groupAnswered=0; groupCorrect=0;
+}
+
+function handleReset(){
+  questions=[...questionsMaster];
+  shuffle(questions);
+  currentIndex=0; totalCorrect=0; groupAnswered=0; groupCorrect=0;
+  questionAnswered=false; inGroupResult=false; finished=false; lastOutcome=null;
+  clearBoxes(true,true,true); renderQuestion();
+}
+
+document.addEventListener('keydown',(e)=>{
+  if(e.key==='1'){ e.preventDefault(); handleAnswer(); }
+  if(e.key==='2'){ e.preventDefault(); handleNext(); }
+  if(e.key==='3'){ e.preventDefault(); handleGiveUp(); }
+  if(e.key==='4'){ e.preventDefault(); handleReset(); }
+  if(e.key==='5'){ e.preventDefault(); handleBack(); }
+
+  // ★ Enterキーで回答判定
+  if(e.key==='Enter'){
+    if(document.activeElement===inputEl){
+      e.preventDefault();
+      handleAnswer();
+    }
+  }
+});
+window.addEventListener('load', handleReset);
+</script>
+</body>
+</html>
+
+
+
